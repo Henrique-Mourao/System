@@ -1,0 +1,1750 @@
+{
+  "datasets": [
+    {
+      "name": "9eda8abf",
+      "displayName": "All compute",
+      "queryLines": [
+        "SELECT\r\n",
+        "   usage_metadata,U.sku_name,\r\n",
+        "   round(usage_quantity,2) usage_quantity,\r\n",
+        "   round(U.usage_quantity * P.pricing.effective_list.default,2) usage_cost,\r\n",
+        "   usage_start_time,usage_end_time,U.workspace_id,billing_origin_product \r\n",
+        "from system.billing.usage U\r\n",
+        "JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "WHERE U.usage_end_time >= P.price_start_time\r\n",
+        "AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "\r\n"
+      ]
+    },
+    {
+      "name": "ea569c0d",
+      "displayName": "Clusters",
+      "queryLines": [
+        "\r\n",
+        "WITH UsageMetadata as (\r\n",
+        "SELECT\r\n",
+        "   usage_metadata.cluster_id,usage_metadata,U.sku_name,\r\n",
+        "   round(usage_quantity,2) as usage_quantity,\r\n",
+        "   round(U.usage_quantity * P.pricing.effective_list.default,2) AS usage_cost,\r\n",
+        "   usage_start_time,usage_end_time \r\n",
+        "from system.billing.usage U\r\n",
+        "JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "WHERE U.usage_end_time >= P.price_start_time\r\n",
+        "AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "),\r\n",
+        "Clusters as (\r\n",
+        "    SELECT cluster_id,cluster_name,worker_count,\r\n",
+        "    row_number() OVER(PARTITION BY cluster_id ORDER BY change_time DESC) AS cluster_version,\r\n",
+        "    owned_by\r\n",
+        "    FROM system.compute.clusters ),\r\n",
+        "Commands AS (\r\n",
+        "Select request_params.commandText as commandText,cast(request_params.executionTime as float) as executionTime,\r\n",
+        "request_params.clusterId as cluster_id,event_date\r\n",
+        "FROM system.access.audit where  action_name in ('runCommand')\r\n",
+        ")    \r\n",
+        "SELECT U.*,C.cluster_name,C.worker_count,C.owned_by,Q.commandText,Q.executionTime,Q.event_date \r\n",
+        "FROM UsageMetadata U\r\n",
+        "LEFT JOIN Clusters C ON U.cluster_id=C.cluster_id\r\n",
+        "LEFT JOIN Commands Q ON Q.cluster_id=C.cluster_id\r\n",
+        "WHERE C.cluster_version=1"
+      ]
+    },
+    {
+      "name": "fd46e290",
+      "displayName": "Warehouses",
+      "queryLines": [
+        "WITH UsageMetadata as (\r\n",
+        "SELECT\r\n",
+        "   usage_metadata.warehouse_id,usage_metadata,U.sku_name,\r\n",
+        "   round(usage_quantity,2) as usage_quantity,\r\n",
+        "   round(U.usage_quantity * P.pricing.effective_list.default,2) AS usage_cost,\r\n",
+        "   usage_start_time,usage_end_time \r\n",
+        "from system.billing.usage U\r\n",
+        "JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "WHERE U.usage_end_time >= P.price_start_time\r\n",
+        "AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "),\r\n",
+        "Warehouses as (\r\n",
+        "    SELECT warehouse_id,warehouse_name,warehouse_type,warehouse_size \r\n",
+        "    FROM system.compute.warehouses),\r\n",
+        "Queries as (\r\n",
+        "select compute.warehouse_id as warehouse_id,total_duration_ms/1000 as total_duration_sec ,start_time,statement_text,execution_status,client_application\r\n",
+        " from system.query.history)\r\n",
+        "SELECT U.*,W.warehouse_name,W.warehouse_size,W.warehouse_type,Q.total_duration_sec,Q.start_time,\r\n",
+        "Q.statement_text,Q.execution_status,Q.client_application\r\n",
+        " FROM UsageMetadata U\r\n",
+        "INNER JOIN Warehouses W ON U.warehouse_id=W.warehouse_id\r\n",
+        "LEFT JOIN Queries Q ON Q.warehouse_id =W.warehouse_id\r\n",
+        "\r\n",
+        "\r\n"
+      ]
+    },
+    {
+      "name": "6c6eceba",
+      "displayName": "Jobs",
+      "queryLines": [
+        "SELECT\r\n",
+        "   usage_metadata.job_id,J.name as job_name,\r\n",
+        "   usage_metadata,U.sku_name,\r\n",
+        "   round(usage_quantity,2) as usage_quantity,round(U.usage_quantity * P.pricing.effective_list.default,2) AS usage_cost,\r\n",
+        "   usage_start_time,usage_end_time \r\n",
+        "from system.billing.usage U\r\n",
+        "JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "LEFT JOIN system.lakeflow.jobs J ON U.usage_metadata.job_id=J.job_id\r\n",
+        "WHERE U.usage_end_time >= P.price_start_time\r\n",
+        "AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "AND (usage_metadata.job_id IS NOT NULL)\r\n"
+      ]
+    },
+    {
+      "name": "f916702f",
+      "displayName": "DLT",
+      "queryLines": [
+        "SELECT\r\n",
+        "   U.usage_metadata.dlt_pipeline_id,\r\n",
+        "   usage_metadata,U.sku_name,\r\n",
+        "   round(usage_quantity,2) as usage_quantity,round(U.usage_quantity * P.pricing.effective_list.default,2) AS usage_cost,\r\n",
+        "   usage_start_time,usage_end_time \r\n",
+        "from system.billing.usage U\r\n",
+        "JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "LEFT JOIN system.lakeflow.jobs J ON U.usage_metadata.job_id=J.job_id\r\n",
+        "WHERE U.usage_end_time >= P.price_start_time\r\n",
+        "AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "AND (U.usage_metadata.dlt_pipeline_id IS NOT NULL)\r\n"
+      ]
+    },
+    {
+      "name": "bb969362",
+      "displayName": "Cost Anomalies",
+      "queryLines": [
+        "-- Detectar picos anormais de custo\r\n",
+        "WITH daily_costs AS (\r\n",
+        "  SELECT \r\n",
+        "    DATE(usage_start_time) AS usage_date,\r\n",
+        "    billing_origin_product,\r\n",
+        "    SUM(U.usage_quantity * P.pricing.effective_list.default) AS daily_cost\r\n",
+        "  FROM system.billing.usage U\r\n",
+        "  JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "  WHERE U.usage_end_time >= P.price_start_time\r\n",
+        "    AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "  GROUP BY DATE(usage_start_time), billing_origin_product\r\n",
+        "),\r\n",
+        "cost_stats AS (\r\n",
+        "  SELECT \r\n",
+        "    billing_origin_product,\r\n",
+        "    AVG(daily_cost) AS avg_cost,\r\n",
+        "    STDDEV(daily_cost) AS stddev_cost\r\n",
+        "  FROM daily_costs\r\n",
+        "  GROUP BY billing_origin_product\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  dc.usage_date,\r\n",
+        "  dc.billing_origin_product,\r\n",
+        "  dc.daily_cost,\r\n",
+        "  cs.avg_cost,\r\n",
+        "  ROUND((dc.daily_cost - cs.avg_cost) / cs.stddev_cost, 2) AS z_score,\r\n",
+        "  CASE \r\n",
+        "    WHEN ABS((dc.daily_cost - cs.avg_cost) / cs.stddev_cost) > 2.13 THEN 'ANOMALY'\r\n",
+        "    WHEN ABS((dc.daily_cost - cs.avg_cost) / cs.stddev_cost) > 1.5 THEN 'WARNING'\r\n",
+        "    ELSE 'NORMAL'\r\n",
+        "  END AS status\r\n",
+        "FROM daily_costs dc\r\n",
+        "JOIN cost_stats cs ON dc.billing_origin_product = cs.billing_origin_product\r\n",
+        "WHERE ABS((dc.daily_cost - cs.avg_cost) / cs.stddev_cost) > 1.5\r\n",
+        "ORDER BY dc.usage_date DESC, ABS((dc.daily_cost - cs.avg_cost) / cs.stddev_cost) DESC"
+      ]
+    },
+    {
+      "name": "9205eab4",
+      "displayName": "Cost Optimization",
+      "queryLines": [
+        "WITH cluster_utilization AS (\r\n",
+        "  SELECT \r\n",
+        "    usage_metadata.cluster_id,\r\n",
+        "    COUNT(*) AS usage_events,\r\n",
+        "    SUM(U.usage_quantity * P.pricing.effective_list.default) AS total_cost,\r\n",
+        "    MIN(usage_start_time) AS first_seen,\r\n",
+        "    MAX(usage_end_time) AS last_seen,\r\n",
+        "    DATEDIFF(hour, MIN(usage_start_time), MAX(usage_end_time)) AS hours_span\r\n",
+        "  FROM system.billing.usage U\r\n",
+        "  JOIN system.billing.list_prices P ON P.sku_name = U.sku_name\r\n",
+        "  WHERE usage_metadata.cluster_id IS NOT NULL\r\n",
+        "    AND U.usage_end_time >= P.price_start_time\r\n",
+        "    AND (P.price_end_time IS NULL OR U.usage_end_time < P.price_end_time)\r\n",
+        "  GROUP BY usage_metadata.cluster_id\r\n",
+        "),\r\n",
+        "cluster_info AS (\r\n",
+        "  SELECT \r\n",
+        "    cluster_id,\r\n",
+        "    cluster_name,\r\n",
+        "    worker_count,\r\n",
+        "    owned_by\r\n",
+        "  FROM system.compute.clusters\r\n",
+        "  QUALIFY ROW_NUMBER() OVER(PARTITION BY cluster_id ORDER BY change_time DESC) = 1\r\n",
+        ")\r\n",
+        "SELECT \r\n",
+        "  ci.cluster_name,\r\n",
+        "  ci.owned_by,\r\n",
+        "  ci.worker_count,\r\n",
+        "  cu.total_cost,\r\n",
+        "  cu.usage_events,\r\n",
+        "  cu.hours_span,\r\n",
+        "  ROUND(cu.total_cost / NULLIF(cu.hours_span, 0), 2) AS cost_per_hour,\r\n",
+        "  CASE \r\n",
+        "    WHEN cu.usage_events < 10 AND cu.total_cost > 10 THEN 'Consider removing - Low usage, high cost'\r\n",
+        "    WHEN cu.hours_span > 168 AND cu.usage_events < 50 THEN 'Consider auto-termination'\r\n",
+        "    WHEN ci.worker_count > 10 AND cu.usage_events < 100 THEN 'Consider downsizing'\r\n",
+        "    ELSE 'Usage seems appropriate'\r\n",
+        "  END AS recommendation\r\n",
+        "FROM cluster_utilization cu\r\n",
+        "LEFT JOIN cluster_info ci ON cu.cluster_id = ci.cluster_id\r\n",
+        "ORDER BY cu.total_cost DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "6858054a",
+      "displayName": "General Compute",
+      "layout": [
+        {
+          "widget": {
+            "name": "cost_by_product",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9eda8abf",
+                  "fields": [
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    },
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Custo por Produto",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(usage_cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Cost"
+                },
+                "color": {
+                  "fieldName": "billing_origin_product",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "detailed_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9eda8abf",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    },
+                    {
+                      "name": "sum(usage_quantity)",
+                      "expression": "SUM(`usage_quantity`)"
+                    },
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "rowsPerPage": 25,
+              "frame": {
+                "title": "Análise detalhada do uso",
+                "showTitle": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sku_name",
+                    "displayName": "SKU Name"
+                  },
+                  {
+                    "fieldName": "billing_origin_product",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "workspace_id",
+                    "displayName": "Workspace ID"
+                  },
+                  {
+                    "fieldName": "sum(usage_quantity)",
+                    "displayName": "Usage Quantity"
+                  },
+                  {
+                    "fieldName": "sum(usage_cost)",
+                    "displayName": "Total Cost"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "usage_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9eda8abf",
+                  "fields": [
+                    {
+                      "name": "sum(usage_quantity)",
+                      "expression": "SUM(`usage_quantity`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Usage Quantity Trend Over Time",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(usage_quantity)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "title": "custos por uso de recurso"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    },
+                    "negativeSign": "standard"
+                  },
+                  "displayName": "Total Usage Quantity"
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "legend": {
+                    "hideTitle": false,
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order-reversed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "custo-semanal-por-sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9eda8abf",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "weekly(usage_end_time)",
+                      "expression": "DATE_TRUNC(\"WEEK\", `usage_end_time`)"
+                    },
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Custo semanal por SKU",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "weekly(usage_end_time)",
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(usage_cost)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Total Cost",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "displayName": "SKU Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "15c1719e",
+      "displayName": "Clusters",
+      "layout": [
+        {
+          "widget": {
+            "name": "c1491057",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ea569c0d",
+                  "fields": [
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    },
+                    {
+                      "name": "owned_by",
+                      "expression": "`owned_by`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Custos dos Proprietários",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(usage_cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Sum of usage_cost"
+                },
+                "color": {
+                  "fieldName": "owned_by",
+                  "displayName": "owned_by",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "usage_cost_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f13ff55a4d1b53909007a4b9fb1b94/datasets/01f13ff6d6ce1ac0a872d83f238ce3b3_usage_cost",
+                "query": {
+                  "datasetName": "ea569c0d",
+                  "fields": [
+                    {
+                      "name": "min(usage_cost)",
+                      "expression": "MIN(`usage_cost`)"
+                    },
+                    {
+                      "name": "max(usage_cost)",
+                      "expression": "MAX(`usage_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Custo de Uso\n",
+                "showTitle": true
+              },
+              "widgetType": "range-slider",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_cost",
+                    "queryName": "dashboards/01f13ff55a4d1b53909007a4b9fb1b94/datasets/01f13ff6d6ce1ac0a872d83f238ce3b3_usage_cost"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "costs_by_clusters",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ea569c0d",
+                  "fields": [
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    },
+                    {
+                      "name": "cluster_name",
+                      "expression": "`cluster_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Custos dos Clusters",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(usage_cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Sum of usage_cost"
+                },
+                "color": {
+                  "fieldName": "cluster_name",
+                  "displayName": "cluster_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "execution_time_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f13ff55a4d1b53909007a4b9fb1b94/datasets/01f13ff6d6ce1ac0a872d83f238ce3b3_executionTime",
+                "query": {
+                  "datasetName": "ea569c0d",
+                  "fields": [
+                    {
+                      "name": "min(executionTime)",
+                      "expression": "MIN(`executionTime`)"
+                    },
+                    {
+                      "name": "max(executionTime)",
+                      "expression": "MAX(`executionTime`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Tempo de Execução",
+                "showTitle": true
+              },
+              "widgetType": "range-slider",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "executionTime",
+                    "queryName": "dashboards/01f13ff55a4d1b53909007a4b9fb1b94/datasets/01f13ff6d6ce1ac0a872d83f238ce3b3_executionTime"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "execution_scatter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ea569c0d",
+                  "fields": [
+                    {
+                      "name": "event_date",
+                      "expression": "`event_date`"
+                    },
+                    {
+                      "name": "executionTime",
+                      "expression": "`executionTime`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Horário de Execução por Data",
+                "showTitle": true
+              },
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "event_date",
+                  "displayName": "event_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "executionTime",
+                  "displayName": "executionTime",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "934ce5f5",
+      "displayName": "Warehouses",
+      "layout": [
+        {
+          "widget": {
+            "name": "75ff768d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fd46e290",
+                  "fields": [
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    },
+                    {
+                      "name": "warehouse_name",
+                      "expression": "`warehouse_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": " Custos por Warehouses",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(usage_cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Sum of usage_cost"
+                },
+                "color": {
+                  "fieldName": "warehouse_name",
+                  "displayName": "warehouse_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "costs_by_size_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fd46e290",
+                  "fields": [
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    },
+                    {
+                      "name": "warehouse_size",
+                      "expression": "`warehouse_size`"
+                    },
+                    {
+                      "name": "warehouse_type",
+                      "expression": "`warehouse_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Custos por Warehouse Tamanho e Tipo",
+                "showTitle": true
+              },
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "warehouse_size",
+                  "displayName": "warehouse_size",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "warehouse_type",
+                  "displayName": "warehouse_type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(usage_cost)",
+                  "displayName": "Sum of usage_cost",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "duration_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f13ff55a4d1b53909007a4b9fb1b94/datasets/01f13ffabedd1745b402fbaf959235b8_total_duration_sec",
+                "query": {
+                  "datasetName": "fd46e290",
+                  "fields": [
+                    {
+                      "name": "min(total_duration_sec)",
+                      "expression": "MIN(`total_duration_sec`)"
+                    },
+                    {
+                      "name": "max(total_duration_sec)",
+                      "expression": "MAX(`total_duration_sec`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Duração",
+                "showTitle": true
+              },
+              "widgetType": "range-slider",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "total_duration_sec",
+                    "queryName": "dashboards/01f13ff55a4d1b53909007a4b9fb1b94/datasets/01f13ffabedd1745b402fbaf959235b8_total_duration_sec"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "duration_scatter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fd46e290",
+                  "fields": [
+                    {
+                      "name": "execution_status",
+                      "expression": "`execution_status`"
+                    },
+                    {
+                      "name": "start_time",
+                      "expression": "`start_time`"
+                    },
+                    {
+                      "name": "total_duration_sec",
+                      "expression": "`total_duration_sec`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Status de Duração Sobre a Execução da Query",
+                "showTitle": true
+              },
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "start_time",
+                  "displayName": "start_time",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "total_duration_sec",
+                  "displayName": "total_duration_sec",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "execution_status",
+                  "displayName": "execution_status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "8ccf50a5",
+      "displayName": "Jobs",
+      "layout": [
+        {
+          "widget": {
+            "name": "0c2d0ac1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "6c6eceba",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "usage_start_time",
+                      "expression": "`usage_start_time`"
+                    },
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Jobs",
+                "showTitle": true
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_start_time",
+                  "displayName": "usage_start_time",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(usage_cost)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Sum of usage_cost",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "job_name",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "displayName": "job_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "dlt_pipelines",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f916702f",
+                  "fields": [
+                    {
+                      "name": "dlt_pipeline_id",
+                      "expression": "`dlt_pipeline_id`"
+                    },
+                    {
+                      "name": "usage_start_time",
+                      "expression": "`usage_start_time`"
+                    },
+                    {
+                      "name": "sum(usage_cost)",
+                      "expression": "SUM(`usage_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "DLT pipelines",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_start_time",
+                  "displayName": "usage_start_time",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(usage_cost)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "Sum of usage_cost",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "dlt_pipeline_id",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "displayName": "dlt_pipeline_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "4cd9c3dc",
+      "displayName": "Cost Anomalies",
+      "layout": [
+        {
+          "widget": {
+            "name": "29e8d78e",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "sum(daily_cost)",
+                      "expression": "SUM(`daily_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Anomalias de Custo por Produto",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "usage_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(daily_cost)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "none"
+                  },
+                  "displayName": "daily_cost",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "anomaly_gauge",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`status` <=> 'ANOMALY'"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Total de Anomalias",
+                "showTitle": true
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    },
+                    "abbreviation": "none"
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "5"
+                          },
+                          "operator": ">="
+                        },
+                        "color": "#FF0000"
+                      },
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "2"
+                          },
+                          "operator": ">="
+                        },
+                        "color": "#FFA500"
+                      },
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "2"
+                          },
+                          "operator": "<"
+                        },
+                        "color": "#00FF00"
+                      }
+                    ]
+                  },
+                  "displayName": "Anomaly Count"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "warning_gauge",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`status` <=> 'WARNING'"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Avisos",
+                "showTitle": true
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)",
+                  "format": {
+                    "type": "number-plain",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    },
+                    "abbreviation": "none"
+                  },
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "10"
+                          },
+                          "operator": ">="
+                        },
+                        "color": "#FF0000"
+                      },
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "5"
+                          },
+                          "operator": ">="
+                        },
+                        "color": "#FFA500"
+                      },
+                      {
+                        "condition": {
+                          "operand": {
+                            "type": "data-value",
+                            "value": "5"
+                          },
+                          "operator": "<"
+                        },
+                        "color": "#FFD700"
+                      }
+                    ]
+                  },
+                  "displayName": "Warning Count"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "max_zscore_gauge",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "sum(z_score)",
+                      "expression": "SUM(`z_score`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Z-Score Máximo",
+                "showTitle": true
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(z_score)"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "total_anomaly_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "sum(daily_cost)",
+                      "expression": "SUM(`daily_cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Custo Total com Anomalias",
+                "showTitle": true
+              },
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(daily_cost)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "abbreviation": "compact"
+                  },
+                  "displayName": "Total Cost"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "anomaly_scatter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "daily_cost",
+                      "expression": "`daily_cost`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "z_score",
+                      "expression": "`z_score`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Dispersão de Anomalias (Z-Score)",
+                "showTitle": true
+              },
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "usage_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "z_score",
+                  "displayName": "z_score",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "billing_origin_product",
+                  "displayName": "billing_origin_product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "size": {
+                  "fieldName": "daily_cost",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "daily_cost"
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "anomaly_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "bb969362",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "daily_cost",
+                      "expression": "`daily_cost`"
+                    },
+                    {
+                      "name": "avg_cost",
+                      "expression": "`avg_cost`"
+                    },
+                    {
+                      "name": "z_score",
+                      "expression": "`z_score`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Detalhes das Anomalias",
+                "showTitle": true
+              },
+              "rowsPerPage": 25,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "usage_date",
+                    "displayName": "Data"
+                  },
+                  {
+                    "fieldName": "billing_origin_product",
+                    "displayName": "Produto"
+                  },
+                  {
+                    "fieldName": "daily_cost",
+                    "displayName": "Custo Diário"
+                  },
+                  {
+                    "fieldName": "avg_cost",
+                    "displayName": "Custo Médio"
+                  },
+                  {
+                    "fieldName": "z_score",
+                    "displayName": "Z-Score"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#000000"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#FFFFFF"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#FFFFFF"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#FFF8F8"
+      },
+      "visualizationColors": [
+        "#077A9D",
+        "#FFAB00",
+        "#00A972",
+        "#FF3621",
+        "#8BCAE7",
+        "#AB4057",
+        "#99DDB4",
+        "#FCA4A1",
+        "#919191",
+        "#BF7080"
+      ],
+      "widgetHeaderAlignment": "RIGHT"
+    },
+    "applyModeEnabled": false
+  }
+}
